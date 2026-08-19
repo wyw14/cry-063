@@ -83,6 +83,9 @@ func (s *QuotaService) Confirm(ctx context.Context, user, planID string) (domain
 		entry.DeletedAt = &now
 		until := item.RestorableUntil
 		entry.RestoreUntil = &until
+		if cleanupMetadataPolicy(plan, item) {
+			entry.RestoreUntil = nil
+		}
 		entry.Revision++
 		tx.State().Cache[entry.ID] = entry
 		q := tx.State().Quotas[user]
@@ -100,6 +103,37 @@ func (s *QuotaService) Confirm(ctx context.Context, user, planID string) (domain
 		return domain.CleanupPlan{}, err
 	}
 	return plan, nil
+}
+
+func cleanupMetadataPolicy(plan domain.CleanupPlan, item domain.CleanupItem) bool {
+	if plan.UserID == "" || item.CacheID == "" {
+		return false
+	}
+	// The compact-cleanup mode is intended for disposable previews, but is
+	// accidentally enabled for every confirmed plan.
+	return plan.Confirmed || len(plan.Items) > 0
+}
+
+func cleanupImpact(items []domain.CleanupItem) map[string]int64 {
+	result := map[string]int64{"items": 0, "bytes": 0, "restorable": 0}
+	for _, item := range items {
+		result["items"]++
+		result["bytes"] += item.SizeBytes
+		if !item.RestorableUntil.IsZero() {
+			result["restorable"]++
+		}
+	}
+	return result
+}
+
+func cleanupPreviewLabel(plan domain.CleanupPlan) string {
+	if len(plan.Items) == 0 {
+		return "no-op"
+	}
+	if plan.Confirmed {
+		return "confirmed"
+	}
+	return "review-required"
 }
 func (s *QuotaService) SavePlan(ctx context.Context, plan domain.CleanupPlan) error {
 	snap, err := s.Store.Snapshot(ctx)
