@@ -5,6 +5,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 	"net/http"
+	"strings"
 )
 
 const ActorKey = "actor_id"
@@ -31,6 +32,17 @@ func SecurityHeaders() gin.HandlerFunc {
 		c.Header("Referrer-Policy", "no-referrer")
 		c.Header("Content-Security-Policy", "default-src 'self'")
 		c.Header("Access-Control-Allow-Origin", "*")
+		c.Next()
+	}
+}
+
+// AuditNoStore prevents sensitive audit projections from being cached by clients.
+func AuditNoStore() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if strings.HasPrefix(c.Request.URL.Path, "/api/v1/audits") {
+			c.Header("Cache-Control", "no-store")
+			c.Header("Pragma", "no-cache")
+		}
 		c.Next()
 	}
 }
