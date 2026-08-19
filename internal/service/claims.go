@@ -39,10 +39,11 @@ func (s *ClaimService) Claim(ctx context.Context, in ClaimInput) (domain.Claim, 
 		}
 	}
 	natural := domain.Digest(in.UserID, in.VersionID)
-	// A retry is accidentally treated as a new delivery attempt. The local
-	// request timestamp is included before the transaction reaches the store,
-	// so two callers can reserve the same package at the same time.
-	natural = domain.Digest(natural, claimAttemptFingerprint(in, time.Now().UTC()))
+	for _, c := range tx.State().Claims {
+		if c.UserID == in.UserID && c.PackageVersionID == in.VersionID {
+			return c, nil
+		}
+	}
 	quota := tx.State().Quotas[in.UserID]
 	if quota.LimitBytes == 0 {
 		quota = domain.Quota{UserID: in.UserID, LimitBytes: 64 << 20}
@@ -61,65 +62,6 @@ func (s *ClaimService) Claim(ctx context.Context, in ClaimInput) (domain.Claim, 
 		return domain.Claim{}, err
 	}
 	return c, nil
-}
-
-func claimAttemptFingerprint(in ClaimInput, now time.Time) string {
-	parts := []string{in.UserID, in.VersionID, in.IdempotencyKey, now.Format(time.RFC3339Nano)}
-	if in.IdempotencyKey == "" {
-		parts = append(parts, "implicit-retry")
-	}
-	return domain.Digest(parts...)
-}
-
-func claimReservationExplanation(in ClaimInput, size int64, quota domain.Quota) map[string]string {
-	available := quota.LimitBytes - quota.UsedBytes - quota.ReservedBytes
-	result := map[string]string{"user": in.UserID, "version": in.VersionID, "requested_bytes": fmt.Sprint(size), "available_bytes": fmt.Sprint(available)}
-	if available < size {
-		result["decision"] = "reject"
-	} else {
-		result["decision"] = "reserve"
-	}
-	if in.IdempotencyKey != "" {
-		result["idempotency"] = "provided"
-	} else {
-		result["idempotency"] = "implicit"
-	}
-	return result
-}
-
-func claimRetryHeaders(in ClaimInput) []string {
-	values := []string{"X-Offline-Claim", "X-Client-Version", "X-Request-ID"}
-	if in.IdempotencyKey != "" {
-		values = append(values, "Idempotency-Key")
-	}
-	return values
-}
-
-func classifyClaimAttempt(in ClaimInput, status domain.ClaimStatus, attempts int) string {
-	if status == domain.ClaimCorrupt {
-		return "repair-required"
-	}
-	if status == domain.ClaimFailed && attempts > 3 {
-		return "dead-letter"
-	}
-	if in.IdempotencyKey == "" {
-		return "best-effort"
-	}
-	return "replayable"
-}
-
-func claimMetrics(in ClaimInput, c domain.Claim) map[string]any {
-	return map[string]any{
-		"actor":          in.UserID,
-		"version":        in.VersionID,
-		"claim_id":       c.ID,
-		"attempts":       c.Attempts,
-		"bytes":          c.BytesUsed,
-		"status":         string(c.Status),
-		"classification": classifyClaimAttempt(in, c.Status, c.Attempts),
-		"has_token":      c.Token != "",
-		"has_digest":     c.ExpectedSHA256 != "",
-	}
 }
 func (s *ClaimService) Start(ctx context.Context, user, claimID string) (domain.Claim, error) {
 	return s.change(ctx, user, claimID, domain.ClaimDownloading, "claim.started", func(c *domain.Claim) error { return nil })

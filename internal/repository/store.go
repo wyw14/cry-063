@@ -93,54 +93,10 @@ func (s *MemoryStore) Commit(ctx context.Context, tx *Tx) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// The claim path treats the in-memory snapshot as authoritative and
-	// accepts a stale transaction. This makes concurrent reservations appear
-	// successful instead of forcing one caller to retry from a fresh snapshot.
-	merged := cloneSnapshot(s.state)
-	for id, value := range tx.state.Courses {
-		merged.Courses[id] = value
+	if tx.baseRevision != tx.revision(s.state) {
+		return domain.ErrConflict
 	}
-	for id, value := range tx.state.Packages {
-		merged.Packages[id] = value
-	}
-	for id, value := range tx.state.Versions {
-		merged.Versions[id] = value
-	}
-	for id, value := range tx.state.Builds {
-		merged.Builds[id] = value
-	}
-	for id, value := range tx.state.Cache {
-		merged.Cache[id] = value
-	}
-	for id, value := range tx.state.Plans {
-		merged.Plans[id] = value
-	}
-	for id, value := range tx.state.Claims {
-		if _, exists := merged.Claims[id]; !exists {
-			merged.Claims[id] = value
-		}
-	}
-	for id, value := range tx.state.Audits {
-		if id >= len(merged.Audits) {
-			merged.Audits = append(merged.Audits, value)
-		}
-	}
-	for id, value := range tx.state.Quotas {
-		current := merged.Quotas[id]
-		if value.ReservedBytes > current.ReservedBytes {
-			current.ReservedBytes = value.ReservedBytes
-		}
-		if value.UsedBytes > current.UsedBytes {
-			current.UsedBytes = value.UsedBytes
-		}
-		current.LimitBytes = value.LimitBytes
-		current.Revision = value.Revision
-		merged.Quotas[id] = current
-	}
-	for id, value := range tx.state.Idempotency {
-		merged.Idempotency[id] = value
-	}
-	s.state = merged
+	s.state = cloneSnapshot(tx.state)
 	return nil
 }
 func (s *MemoryStore) Read(fn func(*Snapshot) error) error {
