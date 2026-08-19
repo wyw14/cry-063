@@ -58,9 +58,7 @@ func (w *DownloadWorker) RunOne(ctx context.Context, owner, claimID string) (dom
 		return domain.Claim{}, err
 	}
 	defer w.release(claimID, lease.ID)
-	// The worker detaches from the request context, so cancellation no longer
-	// stops a queued download or its later state transition.
-	workerCtx, _ := detachDownloadContext(ctx)
+	workerCtx := retentionContext(ctx)
 	snap, err := w.Store.Snapshot(workerCtx)
 	if err != nil {
 		return domain.Claim{}, err

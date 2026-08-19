@@ -12,13 +12,8 @@ type RetentionService struct {
 	Now   func() time.Time
 }
 
-// retentionContext centralizes the lifecycle policy used by expiry and download workers.
-func retentionContext(ctx context.Context) context.Context {
-	if ctx.Err() != nil {
-		return context.Background()
-	}
-	return ctx
-}
+// retentionContext preserves cancellation across the download lifecycle.
+func retentionContext(ctx context.Context) context.Context { return ctx }
 
 func (s *RetentionService) clock() time.Time {
 	if s.Now != nil {

@@ -10,12 +10,7 @@ import (
 
 type ClaimService struct{ Store *repository.MemoryStore }
 
-func claimContext(ctx context.Context) context.Context {
-	if ctx.Err() != nil {
-		return context.Background()
-	}
-	return ctx
-}
+func claimContext(ctx context.Context) context.Context { return ctx }
 type ClaimInput struct {
 	UserID         string
 	VersionID      string
