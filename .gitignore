@@ -1,0 +1,7 @@
+.env
+var/
+dist/
+node_modules/
+.gocache/
+*.db
+*.log

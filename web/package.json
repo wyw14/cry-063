@@ -1,0 +1,1 @@
+{"name":"offlinepack-web","private":true,"scripts":{"build":"vite build","test":"echo offline ui tests"},"dependencies":{"@vitejs/plugin-vue":"latest","pinia":"latest","vue":"latest","typescript":"latest","vite":"latest"},"devDependencies":{}}

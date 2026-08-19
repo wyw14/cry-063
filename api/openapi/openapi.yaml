@@ -1,0 +1,29 @@
+openapi: 3.0.3
+info:
+  title: Offline Training Pack API
+  version: 1.0.0
+paths:
+  /api/v1/packages:
+    get:
+      summary: List visible published packages
+      responses:
+        '200': {description: OK}
+    post:
+      summary: Create a draft package
+      responses:
+        '201': {description: Created}
+  /api/v1/packages/{id}/publish:
+    post:
+      summary: Publish an approved package version
+      responses:
+        '200': {description: Published}
+  /api/v1/claims:
+    post:
+      summary: Claim a package version idempotently
+      responses:
+        '201': {description: Claimed}
+  /api/v1/quota/preview:
+    post:
+      summary: Preview safe cleanup
+      responses:
+        '200': {description: Preview}
