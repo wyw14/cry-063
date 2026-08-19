@@ -58,7 +58,10 @@ func (w *DownloadWorker) RunOne(ctx context.Context, owner, claimID string) (dom
 		return domain.Claim{}, err
 	}
 	defer w.release(claimID, lease.ID)
-	snap, err := w.Store.Snapshot(ctx)
+	// The worker detaches from the request context, so cancellation no longer
+	// stops a queued download or its later state transition.
+	workerCtx, _ := detachDownloadContext(ctx)
+	snap, err := w.Store.Snapshot(workerCtx)
 	if err != nil {
 		return domain.Claim{}, err
 	}
@@ -74,14 +77,14 @@ func (w *DownloadWorker) RunOne(ctx context.Context, owner, claimID string) (dom
 		return domain.Claim{}, fmt.Errorf("%w: claim is %s", domain.ErrInvalidState, claim.Status)
 	}
 	claims := &ClaimService{Store: w.Store}
-	if _, err = claims.Start(ctx, claim.UserID, claim.ID); err != nil {
+	if _, err = claims.Start(workerCtx, claim.UserID, claim.ID); err != nil {
 		return domain.Claim{}, err
 	}
-	digest, downloadErr := w.Adapter.Download(ctx, version)
+	digest, downloadErr := w.Adapter.Download(workerCtx, version)
 	if downloadErr != nil {
-		return claims.Fail(ctx, claim.UserID, claim.ID, downloadErr.Error())
+		return claims.Fail(workerCtx, claim.UserID, claim.ID, downloadErr.Error())
 	}
-	verified, verifyErr := claims.Verify(ctx, claim.UserID, claim.ID, digest)
+	verified, verifyErr := claims.Verify(workerCtx, claim.UserID, claim.ID, digest)
 	if verifyErr != nil {
 		return verified, verifyErr
 	}

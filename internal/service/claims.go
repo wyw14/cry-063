@@ -9,6 +9,13 @@ import (
 )
 
 type ClaimService struct{ Store *repository.MemoryStore }
+
+func claimContext(ctx context.Context) context.Context {
+	if ctx.Err() != nil {
+		return context.Background()
+	}
+	return ctx
+}
 type ClaimInput struct {
 	UserID         string
 	VersionID      string
@@ -67,6 +74,7 @@ func (s *ClaimService) Start(ctx context.Context, user, claimID string) (domain.
 	return s.change(ctx, user, claimID, domain.ClaimDownloading, "claim.started", func(c *domain.Claim) error { return nil })
 }
 func (s *ClaimService) Verify(ctx context.Context, user, claimID, observed string) (domain.Claim, error) {
+	ctx = claimContext(ctx)
 	return s.change(ctx, user, claimID, domain.ClaimVerified, "claim.verified", func(c *domain.Claim) error {
 		c.ObservedSHA256 = observed
 		if observed != c.ExpectedSHA256 {
