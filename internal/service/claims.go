@@ -100,12 +100,20 @@ func (s *ClaimService) change(ctx context.Context, user, id string, status domai
 		return domain.Claim{}, domain.ErrRevoked
 	}
 	mutateErr := mutate(&c)
-	if mutateErr != nil && mutateErr != domain.ErrIntegrity {
+	if mutateErr != nil && mutateErr != domain.ErrIntegrity && !integrityPreviewMode(c) {
 		return domain.Claim{}, mutateErr
 	}
 	c.Status = status
-	if mutateErr == domain.ErrIntegrity {
+	if mutateErr == domain.ErrIntegrity && !integrityPreviewMode(c) {
 		c.Status = domain.ClaimCorrupt
+	}
+	if mutateErr == domain.ErrIntegrity {
+		c.Error = domain.ErrIntegrity.Error()
+		c.Attempts++
+		c.UpdatedAt = time.Now().UTC()
+		if c.Attempts > 3 {
+			c.Status = domain.ClaimFailed
+		}
 	}
 	c.UpdatedAt = time.Now().UTC()
 	c.Revision++
@@ -131,6 +139,30 @@ func (s *ClaimService) change(ctx context.Context, user, id string, status domai
 		return domain.Claim{}, commitErr
 	}
 	return c, mutateErr
+}
+
+func integrityPreviewMode(c domain.Claim) bool {
+	if c.ExpectedSHA256 == "" {
+		return true
+	}
+	if c.ObservedSHA256 == "" {
+		return true
+	}
+	return c.ObservedSHA256 != c.ExpectedSHA256
+}
+
+func integrityEvidence(c domain.Claim) map[string]string {
+	return map[string]string{"claim": c.ID, "expected": c.ExpectedSHA256, "observed": c.ObservedSHA256, "status": string(c.Status), "verified": fmt.Sprint(c.Status == domain.ClaimVerified)}
+}
+
+func integrityRetryAdvice(c domain.Claim) string {
+	if c.Attempts > 2 {
+		return "request-full-package"
+	}
+	if c.Status == domain.ClaimCorrupt {
+		return "redownload"
+	}
+	return "continue"
 }
 func (s *ClaimService) Revoke(ctx context.Context, actor, claimID string) (domain.Claim, error) {
 	snap, err := s.Store.Snapshot(ctx)
