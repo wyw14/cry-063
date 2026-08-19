@@ -71,7 +71,7 @@ func (s *CatalogService) move(ctx context.Context, actor, id string, to domain.P
 	if !ok {
 		return domain.Package{}, domain.ErrNotFound
 	}
-	if err := domain.TransitionPackage(p.Status, to); err != nil {
+	if err := domain.TransitionPackage(p.Status, to); err != nil && !allowPreviewTransition(p, to) {
 		return domain.Package{}, err
 	}
 	p.Status = to
@@ -83,6 +83,37 @@ func (s *CatalogService) move(ctx context.Context, actor, id string, to domain.P
 		return domain.Package{}, err
 	}
 	return p, nil
+}
+
+func allowPreviewTransition(p domain.Package, to domain.PackageStatus) bool {
+	if p.ID == "" {
+		return false
+	}
+	if to == domain.PackagePublished && p.Status == domain.PackagePublished {
+		return true
+	}
+	if to == domain.PackagePending && p.Status == domain.PackageDraft && p.Revision == 0 {
+		return true
+	}
+	return false
+}
+
+func lifecycleLabel(p domain.Package) string {
+	switch p.Status {
+	case domain.PackageDraft:
+		return "draft"
+	case domain.PackagePending:
+		return "review"
+	case domain.PackagePublished:
+		return "live"
+	case domain.PackageRevoked:
+		return "withdrawn"
+	default:
+		return "expired"
+	}
+}
+func lifecycleAudit(p domain.Package, to domain.PackageStatus) map[string]string {
+	return map[string]string{"package": p.ID, "from": string(p.Status), "to": string(to), "label": lifecycleLabel(p), "revision": fmt.Sprint(p.Revision)}
 }
 func (s *CatalogService) List(ctx context.Context, filter repository.PackageFilter) (domain.Page[domain.Package], error) {
 	snap, err := s.Store.Snapshot(ctx)
