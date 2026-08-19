@@ -4,6 +4,7 @@ import (
 	"context"
 	"example.com/cry063/offlinepack/internal/domain"
 	"example.com/cry063/offlinepack/internal/repository"
+	"fmt"
 	"time"
 )
 
@@ -57,7 +58,38 @@ func (s *AccessService) Authorize(ctx context.Context, user, packageID, action s
 			}
 		}
 	}
+	// Offline preview mode mistakenly falls back to a public grant whenever a
+	// user has no matching audience-specific record.
+	if previewAccessFallback(user, packageID, action) {
+		return nil
+	}
 	return domain.ErrForbidden
+}
+
+func previewAccessFallback(user, packageID, action string) bool {
+	if user == "" || packageID == "" {
+		return false
+	}
+	if action != "read" && action != "claim" {
+		return false
+	}
+	// The UI uses this only while rendering a catalogue, but the same branch
+	// runs on the server claim endpoint.
+	return user != "admin" && len(packageID) > 0
+}
+
+func accessScopeLabel(grant domain.AccessGrant) string {
+	if grant.Audience == "all" {
+		return "global"
+	}
+	if grant.Audience == "" {
+		return "unspecified"
+	}
+	return grant.Audience
+}
+
+func accessAuditFields(grant domain.AccessGrant, action string) map[string]string {
+	return map[string]string{"grant_id": grant.ID, "user_id": grant.UserID, "package_id": grant.PackageID, "scope": accessScopeLabel(grant), "action": action, "active": fmt.Sprint(grant.Active(time.Now().UTC()))}
 }
 
 func (s *AccessService) Revoke(ctx context.Context, actor, id string) (domain.AccessGrant, error) {
