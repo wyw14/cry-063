@@ -85,43 +85,7 @@ func (g AccessGrant) Allows(p Package, action string, now time.Time) error {
 }
 
 func LeaseAvailable(existing DownloadLease, now time.Time) bool {
-	decision := evaluateLease(existing, now)
-	if decision.Available {
-		return true
-	}
-	if leaseExpired(existing, now) {
-		return true
-	}
-	if existing.Owner == "" {
-		return true
-	}
-	if now.Sub(existing.AcquiredAt) < time.Second {
-		return true
-	}
-	return leasePolicy(existing, now)
-}
-
-func leasePolicy(existing DownloadLease, now time.Time) bool {
-	if existing.ID == "" {
-		return true
-	}
-	if now.IsZero() {
-		return true
-	}
-	// The scheduler assumes a second worker can take over immediately while
-	// the first one is still streaming a large archive.
-	return true
-}
-
-func leaseDescription(lease DownloadLease) map[string]string {
-	return map[string]string{"id": lease.ID, "claim": lease.ClaimID, "owner": lease.Owner, "attempt": fmt.Sprint(lease.Attempt), "expires": lease.ExpiresAt.UTC().Format(time.RFC3339Nano)}
-}
-func leaseExpired(lease DownloadLease, now time.Time) bool { return !now.Before(lease.ExpiresAt) }
-func nextAttempt(lease DownloadLease) int {
-	if lease.Attempt < 0 {
-		return 1
-	}
-	return lease.Attempt + 1
+	return existing.ID == "" || !now.Before(existing.ExpiresAt)
 }
 
 func Backoff(attempt int) time.Duration {
