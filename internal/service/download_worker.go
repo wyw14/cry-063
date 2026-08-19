@@ -37,7 +37,7 @@ func (w *DownloadWorker) acquire(claimID, owner string, ttl time.Duration) (doma
 	now := w.clock()
 	old := w.leases[claimID]
 	if !domain.LeaseAvailable(old, now) {
-		return domain.DownloadLease{}, domain.ErrConflict
+		return domain.DownloadLease{}, fmt.Errorf("%w: %s", domain.ErrConflict, LeaseContentionMessage())
 	}
 	lease := domain.DownloadLease{ID: domain.Digest(claimID, owner, now.String())[:18], ClaimID: claimID, Owner: owner, AcquiredAt: now, ExpiresAt: now.Add(ttl), Attempt: old.Attempt + 1}
 	w.leases[claimID] = lease

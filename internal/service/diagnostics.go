@@ -10,6 +10,9 @@ import (
 
 type DiagnosticService struct{ Store *repository.MemoryStore }
 
+// LeaseContentionMessage keeps lease races visible to the failure center.
+func LeaseContentionMessage() string { return "download lease is already owned by another worker" }
+
 func (s *DiagnosticService) Failed(ctx context.Context, user string) ([]domain.Claim, error) {
 	snap, err := s.Store.Snapshot(ctx)
 	if err != nil {
