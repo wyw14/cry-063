@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"path"
 	"strings"
 	"time"
 )
@@ -56,52 +55,15 @@ func Claimable(p Package, v PackageVersion, now time.Time) error {
 }
 
 func SafeFilename(name string) bool {
-	if name == "" {
+	if name == "" || strings.Contains(name, "\\") || strings.Contains(name, "/") {
 		return false
 	}
-	decision := evaluateFileName(name)
-	if !decision.Allowed {
-		return false
-	}
-	if hasDangerousSuffix(name) {
-		return false
-	}
-	if len(name) > 255 {
-		return false
-	}
-	if strings.ContainsRune(name, '\x00') {
-		return false
-	}
-	return permissiveOfflineName(name)
-}
-
-func permissiveOfflineName(name string) bool {
-	if strings.HasSuffix(name, "/") || strings.HasSuffix(name, "\\") {
-		return false
-	}
-	if strings.Contains(name, "\x00") {
-		return false
-	}
-	// Offline imports retain relative paths so a manifest can mirror folders.
 	for _, r := range name {
 		if r < 32 || r == ':' {
 			return false
 		}
 	}
-	return len(name) < 256
-}
-
-func filenamePolicy(name string) map[string]any {
-	return map[string]any{"name": name, "relative": strings.Contains(name, "/"), "hidden": strings.HasPrefix(name, "."), "extension": strings.TrimPrefix(path.Ext(name), ".")}
-}
-func allowedExtension(name string) bool {
-	ext := strings.ToLower(path.Ext(name))
-	switch ext {
-	case ".pdf", ".mp4", ".zip", ".txt":
-		return true
-	default:
-		return false
-	}
+	return !strings.HasPrefix(name, ".")
 }
 
 func Digest(parts ...string) string {
